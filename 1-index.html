@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coco — a model that lives in your tab</title>
+<meta name="description" content="Coco is a chat page with a small language model running entirely in your browser. No server, no API key, nothing you type leaves your device.">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="Coco">
+<meta property="og:description" content="A small language model that runs inside your browser tab. No server, no API key.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c0c0d'/%3E%3Cpath d='M16 7c4.4 0 8 3.9 8 9s-3.6 9-8 9-8-3.9-8-9 3.6-9 8-9z' fill='none' stroke='%23e0a75e' stroke-width='1.8'/%3E%3Cpath d='M12.5 14.5h.01M19.5 14.5h.01' stroke='%23e0a75e' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M13 19.5c1.8 1.4 4.2 1.4 6 0' fill='none' stroke='%23e0a75e' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0b0b0c;
+    --bg-soft:#121214;
+    --panel:#16161a;
+    --line:#24242a;
+    --ink:#eceae6;
+    --dim:#8b8b93;
+    --faint:#5f5f67;
+    --accent:#e0a75e;
+    --accent-soft:rgba(224,167,94,.14);
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1100px 500px at 50% -220px, rgba(224,167,94,.07), transparent 70%),
+      var(--bg);
+    color:var(--ink);
+    font:16px/1.55 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex;
+    flex-direction:column;
+  }
+  .shell{width:100%;max-width:760px;margin:0 auto;padding:0 20px;display:flex;flex-direction:column;flex:1;min-height:0}
+
+  header{display:flex;align-items:center;gap:12px;padding:22px 0 16px;flex:none}
+  .mark{width:34px;height:34px;flex:none}
+  .mark path,.mark circle{vector-effect:non-scaling-stroke}
+  .brand{display:flex;flex-direction:column;line-height:1.15}
+  .brand b{font-size:17px;letter-spacing:.2px;font-weight:650}
+  .brand span{font-size:12px;color:var(--faint)}
+  .pill{
+    margin-left:auto;display:inline-flex;align-items:center;gap:7px;
+    border:1px solid var(--line);background:var(--bg-soft);
+    color:var(--dim);font-size:12px;padding:6px 11px;border-radius:999px;
+    max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--faint);flex:none}
+  .dot.live{background:#79c08a}
+  .dot.work{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+
+  main{flex:1;min-height:0;display:flex;flex-direction:column}
+  .log{flex:1;min-height:0;overflow-y:auto;padding:6px 2px 18px;scrollbar-width:thin}
+  .log::-webkit-scrollbar{width:8px}
+  .log::-webkit-scrollbar-thumb{background:#2a2a30;border-radius:8px}
+
+  .turn{display:flex;flex-direction:column;gap:6px;margin:0 0 22px}
+  .who{font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:var(--faint)}
+  .body{white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere}
+  .turn.user{align-items:flex-end}
+  .turn.user .who{color:var(--faint)}
+  .turn.user .body{
+    background:var(--panel);border:1px solid var(--line);
+    padding:11px 14px;border-radius:var(--radius) var(--radius) 4px var(--radius);
+    max-width:85%;
+  }
+  .turn.bot .body{padding-left:14px;border-left:2px solid var(--accent-soft)}
+  .turn.bot .body:empty::after{content:"…";color:var(--faint)}
+  .turn.note .body{color:var(--dim);font-size:14px;border-left-color:var(--line)}
+
+  /* gate */
+  .gate{border:1px solid var(--line);background:var(--bg-soft);border-radius:18px;padding:22px;margin:8px 0 20px}
+  .gate h1{margin:0 0 8px;font-size:22px;font-weight:650;letter-spacing:-.2px}
+  .gate p{margin:0 0 18px;color:var(--dim);font-size:14.5px;max-width:56ch}
+  .facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13.5px;margin:0 0 20px;padding:14px 0 0;border-top:1px solid var(--line)}
+  .facts dt{color:var(--faint)}
+  .facts dd{margin:0;color:var(--ink)}
+  .actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  button{
+    font:inherit;color:#141007;background:var(--accent);border:0;border-radius:10px;
+    padding:11px 20px;font-weight:600;cursor:pointer;transition:filter .15s,opacity .15s;
+  }
+  button:hover{filter:brightness(1.06)}
+  button:disabled{opacity:.45;cursor:default;filter:none}
+  .hint{color:var(--faint);font-size:12.5px}
+
+  .bar{height:4px;background:#1e1e23;border-radius:99px;overflow:hidden;margin:18px 0 10px;display:none}
+  .bar i{display:block;height:100%;width:0%;background:var(--accent);border-radius:99px;transition:width .3s ease}
+  .prog{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;min-height:20px;word-break:break-word}
+
+  /* composer */
+  form{flex:none;border-top:1px solid var(--line);padding:14px 0 20px;display:flex;gap:10px;align-items:flex-end;background:linear-gradient(180deg,rgba(11,11,12,.6),var(--bg) 40%)}
+  textarea{
+    flex:1;resize:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+    border-radius:12px;padding:12px 14px;font:inherit;line-height:1.45;max-height:180px;min-height:48px;
+    outline:none;transition:border-color .15s;
+  }
+  textarea:focus{border-color:#3a3a42}
+  textarea::placeholder{color:var(--faint)}
+  form button{height:48px;padding:0 20px}
+  form button.stop{background:#2a2a30;color:var(--ink)}
+  footer{flex:none;padding:0 0 18px;color:var(--faint);font-size:11.5px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;text-align:center}
+  footer a{color:var(--faint);text-decoration:none;border-bottom:1px solid #2c2c33}
+  @media (max-width:520px){
+    .shell{padding:0 14px}
+    .brand span{display:none}
+    .gate{padding:18px;border-radius:16px}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="var(--accent)" stroke-linecap="round">
+      <path d="M20 6.5c6 0 11 5.4 11 12.4S26 31.3 20 31.3 9 25.9 9 18.9 14 6.5 20 6.5Z" stroke-width="1.7"/>
+      <path d="M20 6.5c-.4-2.2 1-3.9 3.4-4.2" stroke-width="1.7"/>
+      <path d="M23.4 2.3c2.6-.6 4.6.9 5 3.2-2.4.8-4.4-.4-5-3.2Z" stroke-width="1.4"/>
+      <path d="M15.8 16.4h.02M24.2 16.4h.02" stroke-width="2.6"/>
+      <path d="M16.4 22.4c2.1 1.7 5 1.7 7.2 0" stroke-width="1.7"/>
+    </svg>
+    <div class="brand"><b>Coco</b><span>a model in your tab</span></div>
+    <div class="pill" id="pill"><i class="dot" id="dot"></i><span id="pillText">not loaded</span></div>
+  </header>
+
+  <main>
+    <div class="log" id="log" aria-live="polite"></div>
+
+    <section class="gate" id="gate">
+      <h1>A small model, running on your machine.</h1>
+      <p>Coco answers from a language model that downloads into this tab and runs on your own hardware. No server, no account, no API key. Nothing you type is sent anywhere.</p>
+      <dl class="facts">
+        <dt>Model</dt><dd id="fModel">detecting…</dd>
+        <dt>Download</dt><dd id="fSize">—</dd>
+        <dt>Runs on</dt><dd id="fBackend">—</dd>
+      </dl>
+      <div class="actions">
+        <button id="startBtn" disabled>Loading Coco…</button>
+        <span class="hint" id="hint">First load fetches the weights once; your browser keeps them.</span>
+      </div>
+      <div class="bar" id="bar"><i id="barFill"></i></div>
+      <div class="prog" id="prog"></div>
+    </section>
+  </main>
+
+  <form id="composer" hidden>
+    <textarea id="input" rows="1" placeholder="Say something to Coco…" enterkeyhint="send" aria-label="Message"></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+  <footer>
+    <span>Runs locally in your browser.</span><span>·</span><span>Built by Wraith</span>
+  </footer>
+</div>
+
+<script type="module">
+const $ = (s) => document.querySelector(s);
+
+const WEBLLM_CDN = "https://esm.run/@mlc-ai/web-llm@0.2.89";
+const TJS_CDN = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+
+// WebGPU path: MLC models served by the WebLLM runtime.
+const GPU_MODELS = [
+  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", label: "Llama 3.2 1B Instruct", size: "~0.7 GB" },
+  { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC", label: "Qwen2.5 0.5B Instruct", size: "~0.4 GB" },
+  { id: "Qwen2-0.5B-Instruct-q4f16_1-MLC", label: "Qwen2 0.5B Instruct", size: "~0.4 GB" }
+];
+// Fallback path: ONNX weights through transformers.js on the CPU.
+const CPU_MODEL = { id: "HuggingFaceTB/SmolLM2-360M-Instruct", label: "SmolLM2 360M Instruct", size: "~0.26 GB" };
+
+const SYSTEM = "You are Coco, a small language model running inside the visitor's own web browser. You have no internet access and no memory beyond this conversation. Be warm, direct and concise. Answer in a few short sentences unless the question genuinely needs more. If you do not know something, say so plainly instead of inventing it.";
+
+const state = {
+  backend: null,        // "webgpu" | "wasm"
+  model: null,
+  webllm: null,
+  engine: null,
+  generator: null,
+  tokenizer: null,
+  history: [],
+  busy: false,
+  interrupted: false
+};
+
+const log = $("#log");
+const gate = $("#gate");
+const composer = $("#composer");
+const input = $("#input");
+const sendBtn = $("#send");
+
+/* ---------- rendering ---------- */
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function addTurn(kind, text, who) {
+  const wrap = el("div", "turn " + kind);
+  wrap.appendChild(el("div", "who", who || (kind === "user" ? "You" : "Coco")));
+  const body = el("div", "body", text || "");
+  wrap.appendChild(body);
+  log.appendChild(wrap);
+  log.scrollTop = log.scrollHeight;
+  return body;
+}
+
+function note(text) {
+  addTurn("note", text, "note");
+}
+
+function setPill(text, mode) {
+  $("#pillText").textContent = text;
+  const dot = $("#dot");
+  dot.className = "dot" + (mode ? " " + mode : "");
+}
+
+function progress(fraction, text) {
+  const bar = $("#bar"), fill = $("#barFill");
+  if (fraction == null) {
+    bar.style.display = "block";
+    fill.style.width = "100%";
+    fill.style.opacity = ".35";
+  } else {
+    bar.style.display = "block";
+    fill.style.opacity = "1";
+    fill.style.width = Math.max(2, Math.min(100, Math.round(fraction * 100))) + "%";
+  }
+  if (text) $("#prog").textContent = text;
+}
+
+function mb(bytes) {
+  return (bytes / 1048576).toFixed(bytes > 10485760 ? 0 : 1) + " MB";
+}
+
+/* ---------- capability detection ---------- */
+
+async function detectBackend() {
+  if (navigator.gpu) {
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (adapter) return "webgpu";
+    } catch (e) { /* fall through */ }
+  }
+  return "wasm";
+}
+
+async function planLoad() {
+  const backend = await detectBackend();
+  state.backend = backend;
+  const gpuModel = GPU_MODELS[0];
+  state.model = backend === "webgpu" ? gpuModel : CPU_MODEL;
+
+  $("#fModel").textContent = state.model.label;
+  $("#fSize").textContent = state.model.size;
+  $("#fBackend").textContent = backend === "webgpu"
+    ? "your GPU (WebGPU)"
+    : "your CPU (no WebGPU in this browser)";
+  $("#startBtn").disabled = false;
+  $("#startBtn").textContent = "Load Coco";
+  if (backend !== "webgpu") {
+    $("#hint").textContent = "This browser has no WebGPU, so Coco will run the smaller model on the CPU. It works, but replies arrive slowly.";
+  }
+}
+
+/* ---------- loading ---------- */
+
+async function loadWebGPU() {
+  const webllm = await import(WEBLLM_CDN);
+  state.webllm = webllm;
+  const available = (webllm.prebuiltAppConfig?.model_list || []).map((m) => m.model_id);
+  const pick = GPU_MODELS.find((m) => available.includes(m.id));
+  if (!pick) throw new Error("no prebuilt WebGPU model found in this runtime");
+  state.model = pick;
+  progress(0, "starting the GPU runtime");
+  const engine = await webllm.CreateMLCEngine(pick.id, {
+    initProgressCallback: (p) => {
+      const t = p.text || "";
+      progress(typeof p.progress === "number" ? p.progress : null, t);
+    }
+  });
+  state.engine = engine;
+}
+
+async function loadWasm() {
+  const tjs = await import(TJS_CDN);
+  tjs.env.allowLocalModels = false;
+  tjs.env.useBrowserCache = true;
+  progress(0, "starting the CPU runtime");
+  const generator = await tjs.pipeline("text-generation", CPU_MODEL.id, {
+    dtype: "q4f16",
+    device: "wasm",
+    progress_callback: (p) => {
+      if (p.status === "progress" && p.total) {
+        progress(p.loaded / p.total, "downloading " + p.file + " — " + mb(p.loaded) + " of " + mb(p.total));
+      } else if (p.status === "done") {
+        progress(1, "weights ready, warming up");
+      } else if (p.status && p.status !== "initiate" && p.status !== "download") {
+        progress(null, p.status);
+      }
+    }
+  });
+  state.generator = generator;
+  state.tokenizer = generator.tokenizer;
+}
+
+async function start() {
+  $("#startBtn").disabled = true;
+  $("#startBtn").textContent = "Loading…";
+  setPill("loading model", "work");
+
+  if (state.backend === "webgpu") {
+    try {
+      await loadWebGPU();
+    } catch (err) {
+      console.warn("WebGPU path failed:", err);
+      note("The GPU path did not start (" + (err?.message || err) + "). Falling back to the CPU model.");
+      state.backend = "wasm";
+      state.model = CPU_MODEL;
+      $("#fModel").textContent = CPU_MODEL.label;
+      $("#fSize").textContent = CPU_MODEL.size;
+      $("#fBackend").textContent = "your CPU (fallback)";
+    }
+  }
+  if (!state.engine) {
+    try {
+      await loadWasm();
+    } catch (err) {
+      console.error(err);
+      setPill("could not load", "");
+      $("#startBtn").disabled = false;
+      $("#startBtn").textContent = "Try again";
+      $("#hint").textContent = "The model comes from a public CDN (jsDelivr and Hugging Face). If a blocker or an offline connection stopped it, allow those and press Try again.";
+      progress(null, "Load failed: " + (err?.message || err));
+      return;
+    }
+  }
+
+  progress(1, "");
+  gate.remove();
+  composer.hidden = false;
+  setPill(state.model.label + " · local", "live");
+  const intro = addTurn("bot", "Hi. I'm Coco, running on " + state.model.label + " inside this tab. Ask me anything, and nothing you type leaves your browser.", "Coco");
+  input.focus();
+  state.intro = intro;
+}
+
+/* ---------- generation ---------- */
+
+function historyForModel() {
+  const turns = state.history.slice(-10).map((m) => ({ role: m.role, content: m.content }));
+  return [{ role: "system", content: SYSTEM }, ...turns];
+}
+
+async function replyWebGPU(body) {
+  const messages = historyForModel();
+  const chunks = await state.engine.chat.completions.create({
+    messages,
+    temperature: 0.7,
+    top_p: 0.9,
+    max_tokens: 512,
+    stream: true
+  });
+  let text = "";
+  for await (const chunk of chunks) {
+    if (state.interrupted) break;
+    const delta = chunk?.choices?.[0]?.delta?.content || "";
+    if (delta) {
+      text += delta;
+      body.textContent = text;
+      log.scrollTop = log.scrollHeight;
+    }
+  }
+  return text;
+}
+
+async function replyWasm(body) {
+  const messages = historyForModel();
+  const prompt = state.tokenizer.apply_chat_template(messages, {
+    tokenize: false,
+    add_generation_prompt: true
+  });
+  let text = "";
+  const tjs = await import(TJS_CDN);
+  const streamer = new tjs.TextStreamer(state.tokenizer, {
+    skip_prompt: true,
+    skip_special_tokens: true,
+    callback_function: (piece) => {
+      if (state.interrupted) return;
+      text += piece;
+      body.textContent = text;
+      log.scrollTop = log.scrollHeight;
+    }
+  });
+  await state.generator(prompt, {
+    max_new_tokens: 384,
+    do_sample: true,
+    temperature: 0.7,
+    top_p: 0.9,
+    repetition_penalty: 1.1,
+    streamer
+  });
+  return text.trim();
+}
+
+async function send(text) {
+  const body = addTurn("user", text);
+  state.history.push({ role: "user", content: text });
+  const out = addTurn("bot", "", "Coco");
+  state.busy = true;
+  state.interrupted = false;
+  sendBtn.textContent = "Stop";
+  sendBtn.classList.add("stop");
+  setPill("thinking", "work");
+
+  let answer = "";
+  try {
+    answer = state.backend === "webgpu" ? await replyWebGPU(out) : await replyWasm(out);
+  } catch (err) {
+    console.error(err);
+    out.textContent = answer || "";
+    note("Coco hit an error: " + (err?.message || err));
+  }
+
+  if (!answer.trim() && !state.interrupted) {
+    out.textContent = "";
+    note("The model returned nothing. Try a shorter message.");
+  }
+  if (answer.trim()) state.history.push({ role: "assistant", content: answer.trim() });
+
+  state.busy = false;
+  sendBtn.textContent = "Send";
+  sendBtn.classList.remove("stop");
+  setPill(state.model.label + " · local", "live");
+  input.focus();
+}
+
+/* ---------- wiring ---------- */
+
+$("#startBtn").addEventListener("click", start);
+
+composer.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (state.busy) {
+    state.interrupted = true;
+    if (state.engine?.interrupt) state.engine.interrupt();
+    return;
+  }
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  input.style.height = "auto";
+  send(text);
+});
+
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    composer.requestSubmit();
+  }
+});
+
+input.addEventListener("input", () => {
+  input.style.height = "auto";
+  input.style.height = Math.min(180, input.scrollHeight) + "px";
+});
+
+planLoad();
+</script>
+</body>
+</html>
